@@ -1,7 +1,7 @@
 
 workflows:
   android-apk:
-    name: Bio Alksher Android APK - Resumable 100MB New Project
+    name: Bio Alksher Android APK - Resumable 100MB Fixed Project
     max_build_duration: 60
     instance_type: mac_mini_m2
 
@@ -9,14 +9,14 @@ workflows:
       java: 17
 
     scripts:
-      - name: Verify the three new project archives
+      - name: Verify the three fixed project archives
         script: |
           set -e
           cd "$CM_BUILD_DIR"
 
-          PART1="Bio_Alksher_Resumable100MB_New_Part1.zip"
-          PART2="Bio_Alksher_Resumable100MB_New_Part2.zip"
-          PART3="Bio_Alksher_Resumable100MB_New_Part3.zip"
+          PART1="Bio_Alksher_Resumable100MB_Fixed_Part1.zip"
+          PART2="Bio_Alksher_Resumable100MB_Fixed_Part2.zip"
+          PART3="Bio_Alksher_Resumable100MB_Fixed_Part3.zip"
           LIMIT=$((25 * 1024 * 1024))
 
           for FILE in "$PART1" "$PART2" "$PART3"; do
@@ -36,7 +36,7 @@ workflows:
             echo "Verified: $FILE ($SIZE bytes)"
           done
 
-          echo "All three new archives verified."
+          echo "All three fixed archives verified."
 
       - name: Extract and merge the three project parts
         script: |
@@ -46,9 +46,9 @@ workflows:
           rm -rf source
           mkdir -p source
 
-          unzip -oq Bio_Alksher_Resumable100MB_New_Part1.zip -d source
-          unzip -oq Bio_Alksher_Resumable100MB_New_Part2.zip -d source
-          unzip -oq Bio_Alksher_Resumable100MB_New_Part3.zip -d source
+          unzip -oq Bio_Alksher_Resumable100MB_Fixed_Part1.zip -d source
+          unzip -oq Bio_Alksher_Resumable100MB_Fixed_Part2.zip -d source
+          unzip -oq Bio_Alksher_Resumable100MB_Fixed_Part3.zip -d source
 
           PROJECT_DIR="source"
 
