@@ -1,7 +1,7 @@
 
 workflows:
   android-apk:
-    name: Bio Alksher Android APK - Resumable 100MB Fixed Project
+    name: Bio Alksher Android APK - Private Distribution v2.9
     max_build_duration: 60
     instance_type: mac_mini_m2
 
@@ -9,19 +9,19 @@ workflows:
       java: 17
 
     scripts:
-      - name: Verify the three fixed project archives
+      - name: Verify the three project archives
         script: |
           set -e
           cd "$CM_BUILD_DIR"
 
-          PART1="Bio_Alksher_Resumable100MB_Fixed_Part1.zip"
-          PART2="Bio_Alksher_Resumable100MB_Fixed_Part2.zip"
-          PART3="Bio_Alksher_Resumable100MB_Fixed_Part3.zip"
+          PART1="Bio_Alksher_Private_Distribution_v2.9_Part1.zip"
+          PART2="Bio_Alksher_Private_Distribution_v2.9_Part2.zip"
+          PART3="Bio_Alksher_Private_Distribution_v2.9_Part3.zip"
           LIMIT=$((25 * 1024 * 1024))
 
           for FILE in "$PART1" "$PART2" "$PART3"; do
             if [ ! -f "$FILE" ]; then
-              echo "ERROR: Missing project archive: $FILE"
+              echo "ERROR: Missing archive: $FILE"
               exit 1
             fi
 
@@ -36,9 +36,9 @@ workflows:
             echo "Verified: $FILE ($SIZE bytes)"
           done
 
-          echo "All three fixed archives verified."
+          echo "All three project archives verified."
 
-      - name: Extract and merge the three project parts
+      - name: Extract and merge project parts
         script: |
           set -e
           cd "$CM_BUILD_DIR"
@@ -46,41 +46,49 @@ workflows:
           rm -rf source
           mkdir -p source
 
-          unzip -oq Bio_Alksher_Resumable100MB_Fixed_Part1.zip -d source
-          unzip -oq Bio_Alksher_Resumable100MB_Fixed_Part2.zip -d source
-          unzip -oq Bio_Alksher_Resumable100MB_Fixed_Part3.zip -d source
+          unzip -oq Bio_Alksher_Private_Distribution_v2.9_Part1.zip -d source
+          unzip -oq Bio_Alksher_Private_Distribution_v2.9_Part2.zip -d source
+          unzip -oq Bio_Alksher_Private_Distribution_v2.9_Part3.zip -d source
 
-          PROJECT_DIR="source"
+          SETTINGS_FILE=$(find source -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) -print -quit)
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+          if [ -z "$SETTINGS_FILE" ]; then
             echo "ERROR: Gradle settings file not found."
-            find source -maxdepth 4 -type f | head -100
+            find source -maxdepth 5 -type f | head -100
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "ERROR: App Gradle file not found."
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "ERROR: App Gradle file not found in $PROJECT_DIR"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$CM_ENV"
-          echo "Project parts merged successfully."
+          echo "Project extracted successfully: $PROJECT_DIR"
 
       - name: Validate Android and Firebase files
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
 
-          for FILE in \
-            gradle.properties \
-            app/src/main/AndroidManifest.xml \
-            app/google-services.json \
-            app/src/main/java/com/biochem/easy/MainActivity.java \
-            app/src/main/java/com/biochem/easy/LecturePdfActivity.java \
-            app/src/main/java/com/biochem/easy/DeviceIdentity.java \
-            app/src/main/java/com/biochem/easy/AppsScriptApi.java \
-            app/src/main/java/com/biochem/easy/DriveResumableUpload.java; do
+          REQUIRED_FILES="
+          gradle.properties
+          app/src/main/AndroidManifest.xml
+          app/google-services.json
+          app/src/main/java/com/biochem/easy/MainActivity.java
+          app/src/main/java/com/biochem/easy/LecturePdfActivity.java
+          app/src/main/java/com/biochem/easy/DeviceIdentity.java
+          app/src/main/java/com/biochem/easy/AppsScriptApi.java
+          app/src/main/java/com/biochem/easy/DriveResumableUpload.java
+          "
 
+          for FILE in $REQUIRED_FILES; do
             if [ ! -f "$FILE" ]; then
               echo "ERROR: Missing required file: $FILE"
               exit 1
@@ -92,9 +100,22 @@ workflows:
             APP_GRADLE="app/build.gradle.kts"
           fi
 
-          grep -Eq 'minSdk[[:space:]]*=?[[:space:]]*24|minSdkVersion[[:space:]]+24' "$APP_GRADLE"
-          grep -q 'FLAG_SECURE' app/src/main/java/com/biochem/easy/LecturePdfActivity.java
-          grep -q 'biochemistry-easy-with' app/google-services.json
+          if ! grep -Eq 'minSdk([[:space:]]*=[[:space:]]*|Version[[:space:]]+)24' "$APP_GRADLE"; then
+            echo "ERROR: minSdk 24 validation failed."
+            exit 1
+          fi
+
+          if ! grep -q 'FLAG_SECURE' \
+            app/src/main/java/com/biochem/easy/LecturePdfActivity.java; then
+            echo "ERROR: FLAG_SECURE not found."
+            exit 1
+          fi
+
+          if ! grep -q 'AKfycbxIqjRIMMtHD1AOMkPi06VxJavO5xgIFPh5ViobzC6l_GXi_PpI7_E2A57x0xm5_ZnSDw' \
+            app/src/main/java/com/biochem/easy/AppsScriptApi.java; then
+            echo "ERROR: New Apps Script URL not found in AppsScriptApi.java"
+            exit 1
+          fi
 
           python3 - <<'PY'
           import json
@@ -105,7 +126,9 @@ workflows:
           project_id = data.get('project_info', {}).get('project_id')
 
           if project_id != 'biochemistry-easy-with':
-              raise SystemExit('Incorrect Firebase project: ' + str(project_id))
+              raise SystemExit(
+                  'Incorrect Firebase project: ' + str(project_id)
+              )
 
           print('Firebase configuration verified:', project_id)
           PY
@@ -141,5 +164,5 @@ workflows:
           echo "Bio Alksher APK built successfully."
 
     artifacts:
-      - source/app/build/outputs/apk/debug/*.apk
-      - source/app/build/outputs/mapping/**
+      - source/**/app/build/outputs/apk/debug/*.apk
+      - source/**/app/build/outputs/mapping/**
