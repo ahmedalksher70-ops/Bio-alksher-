@@ -15,9 +15,9 @@ workflows:
           LIMIT=$((25 * 1024 * 1024))
 
           for FILE in \
-            Bio_Alksher_v2.9_HLS_Part1.zip \
-            Bio_Alksher_v2.9_HLS_Part2.zip \
-            Bio_Alksher_v2.9_HLS_Part3.zip
+            Bio_Alksher_v2.9_HLS_Fixed_Part1.zip \
+            Bio_Alksher_v2.9_HLS_Fixed_Part2.zip \
+            Bio_Alksher_v2.9_HLS_Fixed_Part3.zip
           do
             test -f "$FILE" || { echo "ERROR: Missing $FILE"; exit 1; }
             unzip -tq "$FILE"
@@ -36,9 +36,9 @@ workflows:
           rm -rf source
           mkdir -p source
 
-          unzip -oq Bio_Alksher_v2.9_HLS_Part1.zip -d source
-          unzip -oq Bio_Alksher_v2.9_HLS_Part2.zip -d source
-          unzip -oq Bio_Alksher_v2.9_HLS_Part3.zip -d source
+          unzip -oq Bio_Alksher_v2.9_HLS_Fixed_Part1.zip -d source
+          unzip -oq Bio_Alksher_v2.9_HLS_Fixed_Part2.zip -d source
+          unzip -oq Bio_Alksher_v2.9_HLS_Fixed_Part3.zip -d source
 
           SETTINGS_FILE=$(find source -type f \( \
             -name settings.gradle -o -name settings.gradle.kts \
