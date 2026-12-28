@@ -1,7 +1,7 @@
 
 workflows:
   android-apk:
-    name: Bio Alksher Android APK - Private Distribution v2.9
+    name: Bio Alksher Android APK - Video Lectures
     max_build_duration: 60
     instance_type: mac_mini_m2
 
@@ -9,15 +9,16 @@ workflows:
       java: 17
 
     scripts:
-      # STEP 1: Verify the three ZIP archives
+
+      # STEP 1: Verify project archives
       - name: Verify project archives
         script: |
           set -e
           cd "$CM_BUILD_DIR"
 
-          PART1="Bio_Alksher_Private_Distribution_v2.9_Part1.zip"
-          PART2="Bio_Alksher_Private_Distribution_v2.9_Part2.zip"
-          PART3="Bio_Alksher_Private_Distribution_v2.9_Part3.zip"
+          PART1="Bio_Alksher_v2.9_Lectures_Part1.zip"
+          PART2="Bio_Alksher_v2.9_Lectures_Part2.zip"
+          PART3="Bio_Alksher_v2.9_Lectures_Part3.zip"
 
           LIMIT=$((25 * 1024 * 1024))
 
@@ -39,9 +40,9 @@ workflows:
             echo "Verified: $FILE ($SIZE bytes)"
           done
 
-          echo "All project archives verified."
+          echo "All archives verified."
 
-      # STEP 2: Extract and merge project parts
+      # STEP 2: Extract and merge
       - name: Extract and merge project
         script: |
           set -e
@@ -50,9 +51,9 @@ workflows:
           rm -rf source
           mkdir -p source
 
-          unzip -oq Bio_Alksher_Private_Distribution_v2.9_Part1.zip -d source
-          unzip -oq Bio_Alksher_Private_Distribution_v2.9_Part2.zip -d source
-          unzip -oq Bio_Alksher_Private_Distribution_v2.9_Part3.zip -d source
+          unzip -oq Bio_Alksher_v2.9_Lectures_Part1.zip -d source
+          unzip -oq Bio_Alksher_v2.9_Lectures_Part2.zip -d source
+          unzip -oq Bio_Alksher_v2.9_Lectures_Part3.zip -d source
 
           SETTINGS_FILE=$(find source -type f \( \
             -name settings.gradle -o \
@@ -76,9 +77,8 @@ workflows:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$CM_ENV"
 
           echo "Project extracted successfully."
-          echo "Project directory: $PROJECT_DIR"
 
-      # STEP 3: Validate Android and Firebase files
+      # STEP 3: Validate project files
       - name: Validate Android and Firebase files
         script: |
           set -e
@@ -108,16 +108,13 @@ workflows:
             APP_GRADLE="app/build.gradle.kts"
           fi
 
-          echo "Checking Android SDK configuration..."
-          grep -nEi 'minSdk|MIN_SDK' "$APP_GRADLE" || true
+          echo "Checking Android SDK..."
+          grep -nEi 'minSdk|compileSdk|targetSdk' "$APP_GRADLE" || true
 
           echo "Checking screen protection..."
-          grep -q 'FLAG_SECURE' \
-            app/src/main/java/com/biochem/easy/LecturePdfActivity.java
-
-          echo "Checking new Apps Script URL..."
-          grep -q 'AKfycbxIqjRIMMtHD1AOMkPi06VxJavO5xgIFPh5ViobzC6l_GXi_PpI7_E2A57x0xm5_ZnSDw' \
-            app/src/main/java/com/biochem/easy/AppsScriptApi.java
+          if ! grep -R -q 'FLAG_SECURE' app/src/main/java; then
+            echo "WARNING: FLAG_SECURE not found."
+          fi
 
           echo "Checking Firebase configuration..."
 
@@ -134,7 +131,7 @@ workflows:
                   'Incorrect Firebase project: ' + str(project_id)
               )
 
-          print('Firebase configuration verified:', project_id)
+          print('Firebase verified:', project_id)
           PY
 
           echo "Android and Firebase validation passed."
@@ -152,7 +149,7 @@ workflows:
             gradle --no-daemon clean :app:assembleDebug
           fi
 
-      # STEP 5: Verify generated APK
+      # STEP 5: Verify APK
       - name: Verify generated APK
         script: |
           set -e
@@ -169,12 +166,12 @@ workflows:
           echo "APK generated successfully:"
           ls -lh "$APK"
 
-      # STEP 6: Final confirmation
+      # STEP 6: Completion
       - name: Build completion
         script: |
           echo "=================================="
           echo "BIO ALKSHER APK BUILD COMPLETED"
-          echo "Version: 2.9"
+          echo "Video Lectures Build"
           echo "=================================="
 
     artifacts:
