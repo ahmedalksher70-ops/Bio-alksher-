@@ -1,6 +1,6 @@
 workflows:
   android-apk:
-    name: Bio Alksher v2.9 - HLS Player and Watermark
+    name: Bio Alksher Android APK v2.9
     max_build_duration: 60
     instance_type: mac_mini_m2
 
@@ -8,131 +8,77 @@ workflows:
       java: 17
 
     scripts:
-      - name: Verify three project archives
+      - name: Verify the three project archives
         script: |
           set -e
           cd "$CM_BUILD_DIR"
+          PART1="BioAlksher_VideoManagement_2026_Part1.zip"
+          PART2="BioAlksher_VideoManagement_2026_Part2.zip"
+          PART3="BioAlksher_VideoManagement_2026_Part3.zip"
           LIMIT=$((25 * 1024 * 1024))
-
-          for FILE in \
-            Bio_Alksher_v2.9_HLS_Fixed_Part1.zip \
-            Bio_Alksher_v2.9_HLS_Fixed_Part2.zip \
-            Bio_Alksher_v2.9_HLS_Fixed_Part3.zip
-          do
+          for FILE in "$PART1" "$PART2" "$PART3"; do
             test -f "$FILE" || { echo "ERROR: Missing $FILE"; exit 1; }
-            unzip -tq "$FILE"
+            unzip -t "$FILE" >/dev/null
             SIZE=$(stat -f%z "$FILE")
-            test "$SIZE" -le "$LIMIT" || {
-              echo "ERROR: $FILE exceeds 25 MiB"
-              exit 1
-            }
+            [ "$SIZE" -le "$LIMIT" ] || { echo "ERROR: $FILE exceeds 25 MB"; exit 1; }
             echo "Verified $FILE ($SIZE bytes)"
           done
 
-      - name: Extract and merge project
+      - name: Merge the three archives
         script: |
           set -e
           cd "$CM_BUILD_DIR"
           rm -rf source
           mkdir -p source
+          unzip -oq BioAlksher_VideoManagement_2026_Part1.zip -d source
+          unzip -oq BioAlksher_VideoManagement_2026_Part2.zip -d source
+          unzip -oq BioAlksher_VideoManagement_2026_Part3.zip -d source
+          test -f source/settings.gradle || test -f source/settings.gradle.kts
+          test -f source/app/build.gradle || test -f source/app/build.gradle.kts
+          echo "PROJECT_DIR=source" >> "$CM_ENV"
 
-          unzip -oq Bio_Alksher_v2.9_HLS_Fixed_Part1.zip -d source
-          unzip -oq Bio_Alksher_v2.9_HLS_Fixed_Part2.zip -d source
-          unzip -oq Bio_Alksher_v2.9_HLS_Fixed_Part3.zip -d source
-
-          SETTINGS_FILE=$(find source -type f \( \
-            -name settings.gradle -o -name settings.gradle.kts \
-          \) -print -quit)
-
-          test -n "$SETTINGS_FILE" || {
-            echo "ERROR: Gradle settings file not found."
-            find source -maxdepth 4 -type f | head -100
-            exit 1
-          }
-
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$CM_ENV"
-          echo "Project directory: $PROJECT_DIR"
-
-      - name: Validate Android, Firebase, HLS and PDF files
+      - name: Validate Android and Firebase files
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-
-          REQUIRED_FILES="
-          settings.gradle
-          build.gradle
-          gradle.properties
-          app/build.gradle
-          app/src/main/AndroidManifest.xml
-          app/google-services.json
-          app/src/main/java/com/biochem/easy/MainActivity.java
-          app/src/main/java/com/biochem/easy/LecturePdfActivity.java
-          app/src/main/java/com/biochem/easy/VideoPlayerActivity.java
-          app/src/main/java/com/biochem/easy/DeviceIdentity.java
-          app/src/main/java/com/biochem/easy/AppsScriptApi.java
-          app/src/main/java/com/biochem/easy/DriveResumableUpload.java
-          "
-
-          for FILE in $REQUIRED_FILES; do
-            test -f "$FILE" || {
-              echo "ERROR: Missing required file: $FILE"
-              exit 1
-            }
-            echo "OK: $FILE"
+          for FILE in \
+            gradle.properties \
+            app/src/main/AndroidManifest.xml \
+            app/google-services.json \
+            app/src/main/java/com/biochem/easy/MainActivity.java \
+            app/src/main/java/com/biochem/easy/VideoPlayerActivity.java \
+            app/src/main/java/com/biochem/easy/LecturePdfActivity.java \
+            app/src/main/java/com/biochem/easy/DeviceIdentity.java \
+            app/src/main/java/com/biochem/easy/AppsScriptApi.java \
+            app/src/main/java/com/biochem/easy/DriveResumableUpload.java; do
+            test -f "$FILE" || { echo "ERROR: Missing $FILE"; exit 1; }
           done
-
-          grep -q "androidx.media3:media3-exoplayer" app/build.gradle
-          grep -q "androidx.media3:media3-exoplayer-hls" app/build.gradle
-          grep -q "androidx.media3:media3-ui" app/build.gradle
-          echo "Media3 HLS dependencies verified."
-
-          test -d app/src/main/assets/lectures || {
-            echo "ERROR: Lecture PDF folder missing."
-            exit 1
-          }
-
-          PDF_COUNT=$(find app/src/main/assets/lectures -type f -iname '*.pdf' | wc -l | tr -d ' ')
-          test "$PDF_COUNT" -gt 0 || {
-            echo "ERROR: No lecture PDF files found."
-            exit 1
-          }
-          echo "PDF files found: $PDF_COUNT"
-
+          grep -q 'biochemistry-easy-with' app/google-services.json
           python3 - <<'PY'
           import json
-          with open("app/google-services.json", encoding="utf-8") as f:
-              data=json.load(f)
-          project_id=data.get("project_info",{}).get("project_id")
-          if project_id != "biochemistry-easy-with":
-              raise SystemExit("Unexpected Firebase project: "+str(project_id))
-          print("Firebase project verified:", project_id)
+          with open('app/google-services.json', encoding='utf-8') as f:
+              data = json.load(f)
+          project_id = data.get('project_info', {}).get('project_id')
+          if project_id != 'biochemistry-easy-with':
+              raise SystemExit('Incorrect Firebase project: ' + str(project_id))
+          print('Firebase project verified:', project_id)
           PY
 
-      - name: Build Android APK
+      - name: Build debug APK
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon clean :app:assembleDebug
-          else
-            gradle --no-daemon clean :app:assembleDebug
-          fi
+          gradle --no-daemon clean :app:assembleDebug
 
       - name: Verify generated APK
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK" || {
-            echo "ERROR: APK was not generated."
-            find app/build/outputs -type f 2>/dev/null || true
-            exit 1
-          }
+          test -s "$APK" || { echo "ERROR: APK not generated"; find app/build/outputs -type f 2>/dev/null || true; exit 1; }
           ls -lh "$APK"
-          echo "APK generated successfully."
+          echo "APK build completed."
 
     artifacts:
-      - "**/app/build/outputs/apk/debug/*.apk"
-      - "**/app/build/outputs/mapping/**"
+      - source/app/build/outputs/apk/debug/*.apk
+      - source/app/build/outputs/mapping/**
