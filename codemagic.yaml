@@ -1,61 +1,74 @@
 workflows:
   android-apk:
-    name: Bio Alksher Player Controls Final
+    name: Bio Alksher Android APK - Final Source
     max_build_duration: 60
-    instance_type: mac_mini_m2
+    instance_type: linux_x2
     environment:
       java: 17
     scripts:
-      - name: Verify project archives
+      - name: Verify the three source archives
         script: |
-          set -e
+          set -euo pipefail
           cd "$CM_BUILD_DIR"
-          PART1="BioAlksher_PlayerControls_Final_Part1.zip"
-          PART2="BioAlksher_PlayerControls_Final_Part2.zip"
-          PART3="BioAlksher_PlayerControls_Final_Part3.zip"
+          PART1="BioAlksher_Final_Part1.zip"
+          PART2="BioAlksher_Final_Part2.zip"
+          PART3="BioAlksher_Final_Part3.zip"
           LIMIT=$((25 * 1024 * 1024))
           for FILE in "$PART1" "$PART2" "$PART3"; do
-            test -f "$FILE" || { echo "Missing $FILE"; exit 1; }
+            test -s "$FILE" || { echo "ERROR: Missing $FILE"; exit 1; }
             unzip -t "$FILE" >/dev/null
-            SIZE=$(stat -f%z "$FILE")
-            [ "$SIZE" -le "$LIMIT" ] || { echo "$FILE exceeds 25 MB"; exit 1; }
+            SIZE=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$FILE")
+            [ "$SIZE" -le "$LIMIT" ] || { echo "ERROR: $FILE exceeds 25 MiB"; exit 1; }
             echo "Verified $FILE ($SIZE bytes)"
           done
       - name: Merge project archives
         script: |
-          set -e
+          set -euo pipefail
           cd "$CM_BUILD_DIR"
-          rm -rf source && mkdir -p source
-          unzip -oq BioAlksher_PlayerControls_Final_Part1.zip -d source
-          unzip -oq BioAlksher_PlayerControls_Final_Part2.zip -d source
-          unzip -oq BioAlksher_PlayerControls_Final_Part3.zip -d source
+          rm -rf source
+          mkdir -p source
+          unzip -oq BioAlksher_Final_Part1.zip -d source
+          unzip -oq BioAlksher_Final_Part2.zip -d source
+          unzip -oq BioAlksher_Final_Part3.zip -d source
           test -f source/settings.gradle || test -f source/settings.gradle.kts
-          test -f source/app/src/main/java/com/biochem/easy/VideoPlayerActivity.java
+          test -f source/app/build.gradle || test -f source/app/build.gradle.kts
           echo "PROJECT_DIR=source" >> "$CM_ENV"
-      - name: Validate project files
+      - name: Validate source and Firebase configuration
         script: |
-          set -e
+          set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-          for FILE in gradle.properties app/build.gradle app/src/main/AndroidManifest.xml app/google-services.json app/src/main/java/com/biochem/easy/MainActivity.java app/src/main/java/com/biochem/easy/VideoPlayerActivity.java app/src/main/java/com/biochem/easy/LecturePdfActivity.java; do
-            test -f "$FILE" || { echo "Missing $FILE"; exit 1; }
+          for FILE in \
+            gradle.properties \
+            app/src/main/AndroidManifest.xml \
+            app/google-services.json \
+            app/src/main/java/com/biochem/easy/MainActivity.java \
+            app/src/main/java/com/biochem/easy/VideoPlayerActivity.java \
+            app/src/main/java/com/biochem/easy/LecturePdfActivity.java \
+            app/src/main/java/com/biochem/easy/DeviceIdentity.java \
+            app/src/main/java/com/biochem/easy/AppsScriptApi.java \
+            app/src/main/java/com/biochem/easy/DriveResumableUpload.java; do
+            test -s "$FILE" || { echo "ERROR: Missing $FILE"; exit 1; }
           done
           python3 - <<'PY'
           import json
-          with open('app/google-services.json', encoding='utf-8') as f: data=json.load(f)
-          assert data.get('project_info',{}).get('project_id') == 'biochemistry-easy-with', 'Firebase project mismatch'
-          print('Firebase configuration verified')
+          with open('app/google-services.json', encoding='utf-8') as f:
+              data=json.load(f)
+          pid=data.get('project_info',{}).get('project_id')
+          if pid != 'biochemistry-easy-with':
+              raise SystemExit('Wrong Firebase project: '+str(pid))
+          print('Firebase project verified:', pid)
           PY
       - name: Build debug APK
         script: |
-          set -e
+          set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
           gradle --no-daemon clean :app:assembleDebug
       - name: Verify APK
         script: |
-          set -e
+          set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK" || { echo "APK was not generated"; find app/build/outputs -type f 2>/dev/null || true; exit 1; }
+          test -s "$APK" || { echo "APK not generated"; find app/build/outputs -type f 2>/dev/null || true; exit 1; }
           ls -lh "$APK"
     artifacts:
       - source/app/build/outputs/apk/debug/*.apk
