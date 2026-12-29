@@ -1,6 +1,6 @@
 workflows:
   android-apk:
-    name: Bio Alksher — Shahid-style video update
+    name: Bio Alksher Player Controls Final
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
@@ -10,37 +10,42 @@ workflows:
         script: |
           set -e
           cd "$CM_BUILD_DIR"
+          PART1="BioAlksher_PlayerControls_Final_Part1.zip"
+          PART2="BioAlksher_PlayerControls_Final_Part2.zip"
+          PART3="BioAlksher_PlayerControls_Final_Part3.zip"
           LIMIT=$((25 * 1024 * 1024))
-          for FILE in BioAlksher_ShahidStyle_Final_2026_Part1.zip BioAlksher_ShahidStyle_Final_2026_Part2.zip BioAlksher_ShahidStyle_Final_2026_Part3.zip; do
-            test -f "$FILE"
+          for FILE in "$PART1" "$PART2" "$PART3"; do
+            test -f "$FILE" || { echo "Missing $FILE"; exit 1; }
             unzip -t "$FILE" >/dev/null
             SIZE=$(stat -f%z "$FILE")
             [ "$SIZE" -le "$LIMIT" ] || { echo "$FILE exceeds 25 MB"; exit 1; }
             echo "Verified $FILE ($SIZE bytes)"
           done
-      - name: Merge source archives
+      - name: Merge project archives
         script: |
           set -e
           cd "$CM_BUILD_DIR"
-          rm -rf source && mkdir source
-          unzip -oq BioAlksher_ShahidStyle_Final_2026_Part1.zip -d source
-          unzip -oq BioAlksher_ShahidStyle_Final_2026_Part2.zip -d source
-          unzip -oq BioAlksher_ShahidStyle_Final_2026_Part3.zip -d source
-          test -f source/settings.gradle
-          test -f source/app/build.gradle
+          rm -rf source && mkdir -p source
+          unzip -oq BioAlksher_PlayerControls_Final_Part1.zip -d source
+          unzip -oq BioAlksher_PlayerControls_Final_Part2.zip -d source
+          unzip -oq BioAlksher_PlayerControls_Final_Part3.zip -d source
+          test -f source/settings.gradle || test -f source/settings.gradle.kts
+          test -f source/app/src/main/java/com/biochem/easy/VideoPlayerActivity.java
           echo "PROJECT_DIR=source" >> "$CM_ENV"
-      - name: Validate source and Firebase
+      - name: Validate project files
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-          for FILE in app/google-services.json app/src/main/AndroidManifest.xml app/src/main/java/com/biochem/easy/MainActivity.java app/src/main/java/com/biochem/easy/VideoPlayerActivity.java firestore/firestore.rules; do test -f "$FILE"; done
+          for FILE in gradle.properties app/build.gradle app/src/main/AndroidManifest.xml app/google-services.json app/src/main/java/com/biochem/easy/MainActivity.java app/src/main/java/com/biochem/easy/VideoPlayerActivity.java app/src/main/java/com/biochem/easy/LecturePdfActivity.java; do
+            test -f "$FILE" || { echo "Missing $FILE"; exit 1; }
+          done
           python3 - <<'PY'
           import json
-          d=json.load(open('app/google-services.json',encoding='utf-8'))
-          assert d.get('project_info',{}).get('project_id') == 'biochemistry-easy-with'
-          print('Firebase project verified')
+          with open('app/google-services.json', encoding='utf-8') as f: data=json.load(f)
+          assert data.get('project_info',{}).get('project_id') == 'biochemistry-easy-with', 'Firebase project mismatch'
+          print('Firebase configuration verified')
           PY
-      - name: Build APK
+      - name: Build debug APK
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
@@ -49,7 +54,8 @@ workflows:
         script: |
           set -e
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || { echo "APK was not generated"; find app/build/outputs -type f 2>/dev/null || true; exit 1; }
+          ls -lh "$APK"
     artifacts:
       - source/app/build/outputs/apk/debug/*.apk
