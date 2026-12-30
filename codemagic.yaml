@@ -14,9 +14,9 @@ workflows:
           set -euo pipefail
           cd "$CM_BUILD_DIR"
 
-          PART1="BioAlksher_Final_Project.part000"
-          PART2="BioAlksher_Final_Project.part001"
-          PART3="BioAlksher_Final_Project.part002"
+          PART1="BioAlksher_PDF_InApp.part000"
+          PART2="BioAlksher_PDF_InApp.part001"
+          PART3="BioAlksher_PDF_InApp.part002"
 
           for FILE in "$PART1" "$PART2" "$PART3"; do
             if [ ! -s "$FILE" ]; then
