@@ -1,7 +1,6 @@
-
 workflows:
   android-apk:
-    name: Bio Alksher Android APK - Final Source
+    name: Bio Alksher Android APK - Updated 2026
     max_build_duration: 60
     instance_type: mac_mini_m2
 
@@ -9,14 +8,14 @@ workflows:
       java: 17
 
     scripts:
-      - name: Verify and merge split ZIP project
+      - name: Verify and merge updated split ZIP project
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR"
 
-          PART1="BioAlksher_PDF_InApp.part000"
-          PART2="BioAlksher_PDF_InApp.part001"
-          PART3="BioAlksher_PDF_InApp.part002"
+          PART1="BioAlksher_Updated_2026.part000"
+          PART2="BioAlksher_Updated_2026.part001"
+          PART3="BioAlksher_Updated_2026.part002"
 
           for FILE in "$PART1" "$PART2" "$PART3"; do
             if [ ! -s "$FILE" ]; then
@@ -27,23 +26,18 @@ workflows:
             echo "Found: $FILE"
           done
 
-          cat "$PART1" "$PART2" "$PART3" > BioAlksher_Final_Project.zip
+          cat "$PART1" "$PART2" "$PART3" > BioAlksher_Updated_2026.zip
 
           echo "Checking complete ZIP archive..."
-          unzip -t BioAlksher_Final_Project.zip
+          unzip -t BioAlksher_Updated_2026.zip
 
           rm -rf source
           mkdir -p source
+          unzip -oq BioAlksher_Updated_2026.zip -d source
 
-          echo "Extracting project..."
-          unzip -oq BioAlksher_Final_Project.zip -d source
-
-          # تحديد مجلد المشروع تلقائياً
-          if [ -f "source/settings.gradle" ] || \
-             [ -f "source/settings.gradle.kts" ]; then
+          if [ -f "source/settings.gradle" ] || [ -f "source/settings.gradle.kts" ]; then
             PROJECT_PATH="source"
-          elif [ -f "source/bio_new_project/settings.gradle" ] || \
-               [ -f "source/bio_new_project/settings.gradle.kts" ]; then
+          elif [ -f "source/bio_new_project/settings.gradle" ] || [ -f "source/bio_new_project/settings.gradle.kts" ]; then
             PROJECT_PATH="source/bio_new_project"
           else
             echo "ERROR: Gradle settings file not found"
@@ -59,8 +53,6 @@ workflows:
           set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
 
-          echo "Checking project files..."
-
           for FILE in \
             gradle.properties \
             app/src/main/AndroidManifest.xml \
@@ -71,7 +63,6 @@ workflows:
             app/src/main/java/com/biochem/easy/DeviceIdentity.java \
             app/src/main/java/com/biochem/easy/AppsScriptApi.java \
             app/src/main/java/com/biochem/easy/DriveResumableUpload.java; do
-
             if [ ! -s "$FILE" ]; then
               echo "ERROR: Missing required file: $FILE"
               exit 1
@@ -81,15 +72,11 @@ workflows:
 
           python3 - <<'PY'
           import json
-
           with open('app/google-services.json', encoding='utf-8') as f:
               data = json.load(f)
-
           pid = data.get('project_info', {}).get('project_id')
-
           if pid != 'biochemistry-easy-with':
               raise SystemExit('Wrong Firebase project: ' + str(pid))
-
           print('Firebase project verified:', pid)
           PY
 
@@ -97,12 +84,10 @@ workflows:
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             ./gradlew --no-daemon clean :app:assembleDebug
           else
-            echo "Gradle wrapper not found. Using installed Gradle."
             gradle --no-daemon clean :app:assembleDebug
           fi
 
@@ -110,15 +95,12 @@ workflows:
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
-
           APK="app/build/outputs/apk/debug/app-debug.apk"
-
           if [ ! -s "$APK" ]; then
             echo "ERROR: APK not generated"
             find app/build/outputs -type f 2>/dev/null || true
             exit 1
           fi
-
           echo "APK successfully generated:"
           ls -lh "$APK"
 
