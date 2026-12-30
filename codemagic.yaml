@@ -1,28 +1,105 @@
 workflows:
-  bio-alksher-android:
-    name: Bio Alksher Android
+  android-apk:
+    name: Bio Alksher Android APK - Final Project
     max_build_duration: 60
     instance_type: linux_x2
+
     environment:
-      vars:
-        PACKAGE_NAME: com.biochem.easy
+      java: 17
+
     scripts:
-      - name: Verify and merge the three source archives
+      - name: Verify the three project parts
         script: |
-          set -e
-          mkdir -p source
-          for archive in BioAlksher_Final_Part1.zip BioAlksher_Final_Part2.zip BioAlksher_Final_Part3.zip; do
-            test -f "$archive" || { echo "Missing archive: $archive"; exit 1; }
-            unzip -oq "$archive" -d source
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+
+          PART1="BioAlksher_Final_Project.part000"
+          PART2="BioAlksher_Final_Project.part001"
+          PART3="BioAlksher_Final_Project.part002"
+          LIMIT=$((25 * 1024 * 1024))
+
+          for FILE in "$PART1" "$PART2" "$PART3"; do
+            test -s "$FILE" || {
+              echo "ERROR: Missing $FILE"
+              exit 1
+            }
+            SIZE=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$FILE")
+            [ "$SIZE" -le "$LIMIT" ] || {
+              echo "ERROR: $FILE exceeds 25 MiB"
+              exit 1
+            }
+            echo "Verified $FILE ($SIZE bytes)"
           done
-          test -f source/settings.gradle || { echo "settings.gradle is missing"; exit 1; }
-          test -f source/app/build.gradle || { echo "app/build.gradle is missing"; exit 1; }
-          test -f source/app/google-services.json || { echo "google-services.json is missing"; exit 1; }
-          test -f source/app/src/main/java/com/biochem/easy/MainActivity.java || { echo "MainActivity.java is missing"; exit 1; }
+
+      - name: Reassemble the split ZIP project
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+
+          rm -rf source BioAlksher_Final_Project_joined.zip
+          cat \
+            BioAlksher_Final_Project.part000 \
+            BioAlksher_Final_Project.part001 \
+            BioAlksher_Final_Project.part002 \
+            > BioAlksher_Final_Project_joined.zip
+
+          unzip -t BioAlksher_Final_Project_joined.zip
+          mkdir -p source
+          unzip -oq BioAlksher_Final_Project_joined.zip -d source
+
+          test -f source/settings.gradle || test -f source/settings.gradle.kts
+          test -f source/app/build.gradle || test -f source/app/build.gradle.kts
+          echo "PROJECT_DIR=source" >> "$CM_ENV"
+
+      - name: Validate Android source and Firebase configuration
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/$PROJECT_DIR"
+
+          for FILE in \
+            gradle.properties \
+            app/src/main/AndroidManifest.xml \
+            app/google-services.json \
+            app/src/main/java/com/biochem/easy/MainActivity.java \
+            app/src/main/java/com/biochem/easy/VideoPlayerActivity.java \
+            app/src/main/java/com/biochem/easy/LecturePdfActivity.java \
+            app/src/main/java/com/biochem/easy/DeviceIdentity.java \
+            app/src/main/java/com/biochem/easy/AppsScriptApi.java \
+            app/src/main/java/com/biochem/easy/DriveResumableUpload.java; do
+            test -s "$FILE" || {
+              echo "ERROR: Missing required file: $FILE"
+              exit 1
+            }
+          done
+
+          python3 - <<'PY'
+          import json
+          with open('app/google-services.json', encoding='utf-8') as f:
+              data = json.load(f)
+          project_id = data.get('project_info', {}).get('project_id')
+          if project_id != 'biochemistry-easy-with':
+              raise SystemExit('Wrong Firebase project: ' + str(project_id))
+          print('Firebase project verified:', project_id)
+          PY
+
       - name: Build debug APK
         script: |
-          set -e
-          cd source
-          gradle --no-daemon :app:assembleDebug
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/$PROJECT_DIR"
+          gradle --version
+          gradle --no-daemon clean :app:assembleDebug
+
+      - name: Verify generated APK
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/$PROJECT_DIR"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || {
+            echo "ERROR: APK was not generated"
+            find app/build/outputs -type f 2>/dev/null || true
+            exit 1
+          }
+          ls -lh "$APK"
+
     artifacts:
       - source/app/build/outputs/apk/debug/*.apk
