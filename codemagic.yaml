@@ -38,18 +38,28 @@ workflows:
           echo "Extracting project..."
           unzip -oq BioAlksher_Final_Project.zip -d source
 
-          test -f source/settings.gradle || \
-          test -f source/settings.gradle.kts
+          # تحديد مجلد المشروع تلقائياً
+          if [ -f "source/settings.gradle" ] || \
+             [ -f "source/settings.gradle.kts" ]; then
+            PROJECT_PATH="source"
+          elif [ -f "source/bio_new_project/settings.gradle" ] || \
+               [ -f "source/bio_new_project/settings.gradle.kts" ]; then
+            PROJECT_PATH="source/bio_new_project"
+          else
+            echo "ERROR: Gradle settings file not found"
+            find source -maxdepth 4 -type f
+            exit 1
+          fi
 
-          test -f source/app/build.gradle || \
-          test -f source/app/build.gradle.kts
-
-          echo "PROJECT_DIR=source" >> "$CM_ENV"
+          echo "PROJECT_DIR=$PROJECT_PATH" >> "$CM_ENV"
+          echo "Project directory: $PROJECT_PATH"
 
       - name: Validate source and Firebase configuration
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
+
+          echo "Checking project files..."
 
           for FILE in \
             gradle.properties \
@@ -66,6 +76,7 @@ workflows:
               echo "ERROR: Missing required file: $FILE"
               exit 1
             fi
+            echo "OK: $FILE"
           done
 
           python3 - <<'PY'
@@ -87,10 +98,11 @@ workflows:
           set -euo pipefail
           cd "$CM_BUILD_DIR/$PROJECT_DIR"
 
-          if [ -x "./gradlew" ]; then
+          if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             ./gradlew --no-daemon clean :app:assembleDebug
           else
+            echo "Gradle wrapper not found. Using installed Gradle."
             gradle --no-daemon clean :app:assembleDebug
           fi
 
@@ -102,12 +114,13 @@ workflows:
           APK="app/build/outputs/apk/debug/app-debug.apk"
 
           if [ ! -s "$APK" ]; then
-            echo "APK not generated"
+            echo "ERROR: APK not generated"
             find app/build/outputs -type f 2>/dev/null || true
             exit 1
           fi
 
+          echo "APK successfully generated:"
           ls -lh "$APK"
 
     artifacts:
-      - source/app/build/outputs/apk/debug/*.apk
+      - source/**/app/build/outputs/apk/debug/*.apk
